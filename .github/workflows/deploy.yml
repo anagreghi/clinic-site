@@ -8,25 +8,32 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
+# actions pinned to a commit (the comment says the version); Dependabot updates both together
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Test
         run: dotnet test ClinicSite.slnx -c Release
+
+      - name: No package with a known vulnerability (direct or transitive)
+        run: |
+          dotnet list ClinicSite.slnx package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
+          if grep -q "has the following vulnerable packages" vulnerable.txt; then
+            echo "::error::A package has a known vulnerability. Update it before merging."
+            exit 1
+          fi
 
       - name: Publish
         run: dotnet publish src/ClinicSite -c Release -o publish
@@ -36,21 +43,43 @@ jobs:
           cd publish/wwwroot
           # the site lives at https://<user>.github.io/<repository>/
           sed -i 's|<base href="/" />|<base href="/${{ github.event.repository.name }}/" />|' index.html
+          # the Content-Security-Policy only lets the published site talk to the production API
+          sed -i 's| http://localhost:5190||' index.html
+          if grep -q "localhost" index.html; then
+            echo "::error::index.html still mentions localhost"
+            exit 1
+          fi
           cp index.html 404.html
           touch .nojekyll
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         if: github.event_name != 'pull_request'
         with:
           path: publish/wwwroot
 
+  secrets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history: a secret deleted later is still in git
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   deploy:
     if: github.event_name != 'pull_request'
-    needs: build
+    needs: [build, secrets]
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
