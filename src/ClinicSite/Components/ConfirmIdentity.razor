@@ -1,0 +1,69 @@
+@inject DashboardApi Api
+
+@* Shown when the API asks for a recent authentication; the action is repeated after the confirmation. *@
+<div class="dialog-backdrop">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <h2 id="confirm-title">Please confirm it's you</h2>
+        <p class="hint">For your safety, this action needs your passkey or password again. You stay signed in.</p>
+        @if (PasskeysSupported)
+        {
+            <button type="button" class="btn" disabled="@busy" @onclick="UsePasskey">Confirm with a passkey</button>
+        }
+        <form class="dialog-form" @onsubmit="UsePassword">
+            <label>
+                Password
+                <input type="password" @bind="password" autocomplete="current-password" minlength="15" maxlength="128" required autofocus />
+            </label>
+            <button type="submit" class="btn btn-secondary" disabled="@busy">Confirm with password</button>
+        </form>
+        @if (error is not null)
+        {
+            <p class="validation-message" role="alert">@error</p>
+        }
+        <button type="button" class="btn btn-secondary dialog-cancel" disabled="@busy" @onclick="OnCancel">Cancel</button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public bool PasskeysSupported { get; set; }
+    [Parameter] public EventCallback OnConfirmed { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private string password = "";
+    private bool busy;
+    private string? error;
+
+    private Task UsePassword() => ConfirmAsync(() => Api.ReauthenticateAsync(password));
+
+    private Task UsePasskey() => ConfirmAsync(Api.ReauthenticateWithPasskeyAsync);
+
+    private async Task ConfirmAsync(Func<Task<string?>> confirm)
+    {
+        if (busy)
+            return;
+        busy = true;
+        error = null;
+        try
+        {
+            error = await confirm();
+        }
+        catch (ScheduleUnavailableException e)
+        {
+            error = e.Message;
+        }
+        catch (AccessDeniedException)
+        {
+            await OnCancel.InvokeAsync(); // the session itself is over; the page shows the sign-in screen
+            return;
+        }
+        finally
+        {
+            busy = false;
+        }
+        if (error is null)
+        {
+            password = "";
+            await OnConfirmed.InvokeAsync();
+        }
+    }
+}

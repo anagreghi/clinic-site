@@ -9,6 +9,8 @@ builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IWebAuthn, BrowserWebAuthn>();
+builder.Services.AddTransient<IdleTimer>();
 builder.Services.AddSingleton<IScheduleOccupancy>(new SimulatedOccupancy());
 builder.Services.AddSingleton(sp => new ScheduleService(
     sp.GetRequiredService<TimeProvider>(),
@@ -32,7 +34,8 @@ else
         Timeout = TimeSpan.FromSeconds(120),
     };
     builder.Services.AddSingleton<IOnlineSchedule>(sp => new ScheduleApi(http, sp.GetRequiredService<ScheduleService>()));
-    builder.Services.AddSingleton(new DashboardApi(http));
+    // the staff token lives in this object's memory only: never in localStorage or sessionStorage
+    builder.Services.AddSingleton(sp => new DashboardApi(http, sp.GetRequiredService<IWebAuthn>()));
 }
 
 await builder.Build().RunAsync();

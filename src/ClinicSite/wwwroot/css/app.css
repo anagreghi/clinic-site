@@ -253,6 +253,19 @@ button { font: inherit; }
 .btn-danger:hover { background: #8a3320; border-color: #8a3320; }
 @media (max-width: 600px) { .session { flex-wrap: wrap; } .session-details { flex-basis: 100%; order: 1; } .session > .btn, .session-actions { order: 2; } }
 
+/* ---------- sign-in, passkeys and identity confirmation ---------- */
+.dashboard-password summary { cursor: pointer; color: var(--green-dark); font-weight: 500; }
+.dashboard-password form { display: grid; gap: 1rem; margin-top: 1rem; }
+.dashboard-security li small { display: block; }
+.dashboard-everywhere { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.dialog-backdrop { position: fixed; inset: 0; background: rgba(45, 58, 51, 0.45); display: grid; place-items: center; padding: 1rem; z-index: 100; }
+.dialog { background: var(--white); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.5rem; width: min(100%, 380px); display: grid; gap: 1rem; }
+.dialog h2 { font-size: 1.3rem; color: var(--green-dark); }
+.dialog-form { display: grid; gap: 0.8rem; }
+.dialog-form label { display: grid; gap: 0.3rem; font-weight: 500; }
+.dialog-form input { font: inherit; padding: 0.6rem 0.8rem; border: 1.5px solid var(--border); border-radius: 10px; }
+.dialog-cancel { justify-self: start; }
+
 /* ---------- footer ---------- */
 .staff-link { color: #fff; text-decoration: underline; }
 .site-footer { background: var(--green-dark); color: #dfe8e2; padding: 3.5rem 0 1.5rem; }

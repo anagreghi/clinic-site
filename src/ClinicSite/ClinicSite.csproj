@@ -4,10 +4,14 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
     <!-- dates and currency are formatted in Services/Formats.cs, so no culture data needs to be downloaded -->
     <InvariantGlobalization>true</InvariantGlobalization>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!--
+      No OverrideHtmlAssetPlaceholders: it writes an inline <script type="importmap"> into index.html, which the
+      Content-Security-Policy (script-src 'self', no 'unsafe-inline') would block. Without it, blazor.webassembly.js
+      and dotnet.js keep their plain names and the rest of _framework stays fingerprinted and integrity-checked.
+    -->
   </PropertyGroup>
 
   <ItemGroup>

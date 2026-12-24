@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject DashboardApi Api
 @inject ScheduleService Schedule
+@inject IdleTimer Idle
 
 <PageTitle>Dashboard · @ClinicData.Name</PageTitle>
 
@@ -12,12 +13,13 @@
         <a href="" class="brand"><span>🌿</span> @ClinicData.Name</a>
         @if (Api.IsSignedIn)
         {
-            <button type="button" class="btn btn-secondary dashboard-signout" @onclick="SignOut">Sign out</button>
+            <button type="button" class="btn btn-secondary dashboard-signout" @onclick="() => SignOut()">Sign out</button>
         }
     </div>
 </header>
 
-<main class="container dashboard">
+@* clicks and keys count as activity: 15 minutes without them sign the dashboard out *@
+<main class="container dashboard" @onclick="Idle.Touch" @onkeydown="Idle.Touch">
     <h1 class="section-title">@(SignedInProfessional is { } me ? $"{me.Name}'s schedule" : "Clinic dashboard")</h1>
 
     @if (!Api.IsAvailable)
@@ -26,25 +28,41 @@
     }
     else if (!Api.IsSignedIn)
     {
-        <form class="dashboard-login" @onsubmit="SignIn">
-            <label>
-                Username
-                <input type="text" @bind="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="50" required />
-            </label>
-            <label>
-                Password
-                <input type="password" @bind="password" autocomplete="current-password" required />
-            </label>
-            <button type="submit" class="btn" disabled="@busy">@(busy ? "Signing in…" : "Sign in")</button>
+        <div class="dashboard-login">
+            @if (passkeysSupported)
+            {
+                <button type="button" class="btn" disabled="@busy" @onclick="SignInWithPasskey">Sign in with a passkey</button>
+                <p class="hint">Uses your device's fingerprint, face or screen lock. No password to type.</p>
+            }
+            <details class="dashboard-password" open="@(!passkeysSupported)">
+                <summary>@(passkeysSupported ? "Use a password instead" : "Sign in with your password")</summary>
+                <form @onsubmit="SignIn">
+                    <label>
+                        Username
+                        <input type="text" @bind="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="50" required />
+                    </label>
+                    <label>
+                        Password
+                        <input type="password" @bind="password" autocomplete="current-password" minlength="15" maxlength="128"
+                               aria-describedby="password-hint" required />
+                    </label>
+                    <p id="password-hint" class="hint">15 characters or more.</p>
+                    <button type="submit" class="btn btn-secondary" disabled="@busy">Sign in</button>
+                </form>
+            </details>
             @if (busy)
             {
-                <p class="hint" role="status">The first visit can take about a minute.</p>
+                <p class="hint" role="status">Signing in… The first visit can take about a minute.</p>
             }
             @if (error is not null)
             {
                 <p class="validation-message" role="alert">@error</p>
             }
-        </form>
+            @if (notice is not null)
+            {
+                <p class="dashboard-notice" role="status">@notice</p>
+            }
+        </div>
     }
     else
     {
@@ -66,10 +84,57 @@
             <p class="hint" role="status">@ConfirmedLabel(Visible.Count(s => s.Status == AppointmentStatus.Confirmed)) · updates automatically</p>
         </div>
 
+        @if (idleWarning)
+        {
+            <p class="dashboard-notice" role="status">You'll be signed out in about a minute because of inactivity. Click anywhere to stay signed in.</p>
+        }
+
         @if (error is not null)
         {
             <p class="validation-message" role="alert">@error</p>
         }
+
+        <details class="dashboard-timeoff dashboard-security" @ontoggle="LoadPasskeys">
+            <summary>Account security</summary>
+            <p class="hint">
+                Passkeys let you sign in with your device's fingerprint, face or screen lock instead of the password.
+                They only work on this website, so a fake page can't use them.
+            </p>
+            @if (passkeysNotice is not null)
+            {
+                <p class="dashboard-notice" role="status">@passkeysNotice</p>
+            }
+            @if (passkeys is { Count: > 0 })
+            {
+                <ul>
+                    @foreach (var k in passkeys)
+                    {
+                        <li @key="k.Id">
+                            <span>
+                                <strong>@k.Name</strong>
+                                <small class="hint">added @Formats.MonthDay(DateOnly.FromDateTime(k.CreatedAtUtc))@(k.LastUsedAtUtc is { } used ? $" · last used {Formats.MonthDay(DateOnly.FromDateTime(used))}" : " · never used")</small>
+                            </span>
+                            <button type="button" class="btn btn-secondary" disabled="@busy" @onclick="() => RemovePasskey(k.Id)">Remove</button>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (passkeysSupported)
+            {
+                <form class="dashboard-filters" @onsubmit="AddPasskey">
+                    <label>Name of this device <input type="text" @bind="passkeyName" maxlength="60" placeholder="e.g. work laptop" required /></label>
+                    <button type="submit" class="btn" disabled="@busy">Add a passkey</button>
+                </form>
+            }
+            else
+            {
+                <p class="hint">This browser can't create passkeys.</p>
+            }
+            <div class="dashboard-everywhere">
+                <button type="button" class="btn btn-danger" disabled="@busy" @onclick="SignOutEverywhere">Sign out of all devices</button>
+                <span class="hint">Ends every session of your account, including this one.</span>
+            </div>
+        </details>
 
         <details class="dashboard-timeoff">
             <summary>Time off@(VisibleTimeOff.Count > 0 ? $" ({VisibleTimeOff.Count})" : null)</summary>
@@ -167,6 +232,11 @@
             </section>
         }
     }
+
+    @if (pendingAction is not null)
+    {
+        <ConfirmIdentity PasskeysSupported="passkeysSupported" OnConfirmed="ConfirmedIdentity" OnCancel="CancelConfirmation" />
+    }
 </main>
 
 @code {
@@ -176,6 +246,15 @@
     private IReadOnlyList<DashboardSession>? sessions;
     private string username = "";
     private string password = "";
+    private string? notice;
+    private bool idleWarning;
+    private bool passkeysSupported;
+    private IReadOnlyList<StaffPasskey>? passkeys;
+    private string passkeyName = "";
+    private string? passkeysNotice;
+
+    // an action the API refused until the user confirms their identity; repeated after the confirmation
+    private Func<Task>? pendingAction;
     private string professionalId = "";
     private bool showCancelled;
     private bool busy;
@@ -205,29 +284,59 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (Api.IsAvailable)
+            passkeysSupported = await Api.PasskeysSupportedAsync();
         if (Api.IsSignedIn)
             await Load();
         _ = RefreshForever();
     }
 
-    private async Task SignIn()
+    private Task SignIn() => SignInWith(() => Api.SignInAsync(username, password));
+
+    private Task SignInWithPasskey() => SignInWith(Api.SignInWithPasskeyAsync);
+
+    private async Task SignInWith(Func<Task<string?>> signIn)
     {
         if (busy)
             return;
         busy = true;
-        error = await Api.SignInAsync(username, password);
+        notice = null;
+        error = await signIn();
         busy = false;
         if (error is null)
         {
             password = "";
+            Idle.Touch();
             await Load();
         }
     }
 
-    private void SignOut()
+    private async Task SignOut(string? message = null)
     {
-        Api.SignOut();
+        await Api.SignOutAsync();
+        Clear();
+        notice = message;
+    }
+
+    private async Task SignOutEverywhere()
+    {
+        busy = true;
+        await Try(async () =>
+        {
+            await Api.SignOutEverywhereAsync();
+            Clear();
+            notice = "You were signed out of all devices.";
+        }, retry: SignOutEverywhere);
+        busy = false;
+    }
+
+    private void Clear()
+    {
         sessions = null;
+        passkeys = null;
+        passkeysNotice = null;
+        pendingAction = null;
+        idleWarning = false;
         professionalId = "";
         timeOff = [];
         timeOffFor = "";
@@ -286,10 +395,78 @@
     {
         busy = true;
         timeOffNotice = null;
-        await Try(() => Api.RemoveTimeOffAsync(id));
+        var removed = false;
+        await Try(async () =>
+        {
+            await Api.RemoveTimeOffAsync(id);
+            removed = true;
+        }, retry: () => RemoveTimeOff(id));
         busy = false;
-        if (error is null)
+        if (removed)
             await Load();
+    }
+
+    private async Task LoadPasskeys()
+    {
+        if (passkeys is not null || !Api.IsSignedIn)
+            return;
+        await Try(async () =>
+        {
+            try
+            {
+                passkeys = await Api.ListPasskeysAsync();
+            }
+            catch (DataRejectedException e)
+            {
+                passkeys = [];
+                passkeysNotice = e.Message; // e.g. passkeys not configured on the API: the password keeps working
+            }
+        });
+    }
+
+    private async Task AddPasskey()
+    {
+        if (busy || string.IsNullOrWhiteSpace(passkeyName))
+            return;
+        busy = true;
+        passkeysNotice = null;
+        await Try(async () =>
+        {
+            var added = await Api.AddPasskeyAsync(passkeyName.Trim());
+            passkeys = [.. passkeys ?? [], added];
+            passkeyName = "";
+            passkeysNotice = $"Passkey \"{added.Name}\" added. Next time, use \"Sign in with a passkey\".";
+        }, retry: AddPasskey);
+        busy = false;
+    }
+
+    private async Task RemovePasskey(int id)
+    {
+        busy = true;
+        passkeysNotice = null;
+        await Try(async () =>
+        {
+            await Api.RemovePasskeyAsync(id);
+            passkeys = [.. (passkeys ?? []).Where(k => k.Id != id)];
+            passkeysNotice = "Passkey removed.";
+        }, retry: () => RemovePasskey(id));
+        busy = false;
+    }
+
+    private async Task ConfirmedIdentity()
+    {
+        var action = pendingAction;
+        pendingAction = null;
+        Idle.Touch();
+        if (action is not null)
+            await action();
+    }
+
+    private void CancelConfirmation()
+    {
+        pendingAction = null;
+        if (!Api.IsSignedIn)
+            Clear();
     }
 
     private void ClearForm()
@@ -302,29 +479,37 @@
     private async Task Cancel(string protocol)
     {
         busy = true;
+        var cancelled = false;
         await Try(async () =>
         {
             await Api.CancelAsync(protocol);
             confirming = null;
-        });
+            cancelled = true;
+        }, retry: () => Cancel(protocol));
         busy = false;
-        if (error is null)
+        if (cancelled)
             await Load();
     }
 
-    private async Task Try(Func<Task> action)
+    /// <param name="retry">What to repeat after the user confirms their identity, if the API asks for it.</param>
+    private async Task Try(Func<Task> action, Func<Task>? retry = null)
     {
         try
         {
             await action();
             error = null;
         }
+        catch (ReauthenticationRequiredException)
+        {
+            pendingAction = retry ?? action; // opens the confirmation dialog
+        }
         catch (AccessDeniedException e)
         {
-            SignOut();
+            Api.Forget();
+            Clear();
             error = e.Message;
         }
-        catch (ScheduleUnavailableException e)
+        catch (Exception e) when (e is ScheduleUnavailableException or DataRejectedException or PasskeyNotUsedException)
         {
             error = e.Message;
         }
@@ -338,7 +523,25 @@
         {
             while (await timer.WaitForNextTickAsync(stop.Token))
             {
-                if (!Api.IsSignedIn || busy)
+                if (!Api.IsSignedIn)
+                    continue;
+                switch (Idle.State)
+                {
+                    case IdleState.Expired:
+                        await SignOut("You were signed out after 15 minutes without activity.");
+                        StateHasChanged();
+                        continue;
+                    case IdleState.Warning:
+                        idleWarning = true;
+                        StateHasChanged();
+                        continue;
+                }
+                if (idleWarning)
+                {
+                    idleWarning = false;
+                    StateHasChanged();
+                }
+                if (busy || pendingAction is not null)
                     continue;
                 await Load();
                 StateHasChanged();

@@ -3,15 +3,22 @@
 
 <head>
     <meta charset="utf-8" />
+    <!--
+        Content Security Policy (GitHub Pages can't send headers, so it goes in a meta tag): no inline script and no
+        script from another address; 'wasm-unsafe-eval' is the minimum browsers need to compile .NET's WebAssembly and
+        doesn't allow JavaScript eval. connect-src lists the API's origin (wwwroot/appsettings.json); the deploy
+        workflow removes the development one. frame-ancestors is ignored in a meta tag, so
+        js/site.js hides the page when it's framed by another site.
+    -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://acolher-api-en.onrender.com http://localhost:5190; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Acolher · Psychology Clinic</title>
     <meta name="description" content="Individual, couples and child therapy, in person and online. Book your session." />
     <meta name="theme-color" content="#4f6f5c" />
     <base href="/" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌿</text></svg>" />
-    <link rel="preload" id="webassembly" />
     <link rel="stylesheet" href="css/app.css" />
-    <script type="importmap"></script>
 </head>
 
 <body>
@@ -32,14 +39,8 @@
         <a href="." class="reload">Reload</a>
         <span class="dismiss">🗙</span>
     </div>
-    <script>
-        // called from C# (IJSRuntime) to scroll to a section
-        window.scrollToSection = function (id) {
-            var el = document.getElementById(id);
-            if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-        };
-    </script>
-    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <script src="js/site.js"></script>
+    <script src="_framework/blazor.webassembly.js"></script>
 </body>
 
 </html>
