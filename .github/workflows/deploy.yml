@@ -10,8 +10,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  # one group per branch/PR: a Dependabot PR does not cancel the main deploy
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # actions pinned to a commit (the comment says the version); Dependabot updates both together
 jobs:
