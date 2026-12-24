@@ -1,0 +1,348 @@
+@inject ScheduleService Schedule
+@inject IOnlineSchedule OnlineSchedule
+@inject IJSRuntime JS
+
+@if (confirmed is not null)
+{
+    <div class="confirmation" role="status">
+        <div class="confirmation-icon">✓</div>
+        <h3>Session booked!</h3>
+        <p>
+            <strong>@confirmed.Service.Name</strong> with <strong>@confirmed.Professional.Name</strong><br />
+            @Formats.LongDateTime(confirmed.Start) · @ModeLabel(confirmed.Mode)
+        </p>
+        <p class="protocol">Protocol <strong>@confirmed.Protocol</strong></p>
+        @if (confirmed.AccessCode is not null)
+        {
+            <p class="protocol">Access code <strong>@confirmed.AccessCode</strong></p>
+            <p class="notice">Keep this code: it won't be shown again and you'll need it to look up or cancel the booking.</p>
+        }
+        <p class="notice">
+            @(OnlineSchedule.IsSimulated
+                ? "This is a demo: no data was sent and no session was actually booked."
+                : "This is a demo: the booking was saved in the project's API, but the clinic is fictional.")
+        </p>
+        <button type="button" class="btn btn-secondary" @onclick="StartOver">Make another booking</button>
+    </div>
+}
+else
+{
+    <EditForm EditContext="editContext" OnValidSubmit="Confirm" class="booking" novalidate>
+        <DataAnnotationsValidator />
+
+        <fieldset>
+            <legend><span class="step">1</span> Which service?</legend>
+            <div class="options options-service">
+                @foreach (var s in Schedule.Services)
+                {
+                    <button type="button" class="option @Active(model.ServiceId == s.Id)"
+                            aria-pressed="@(model.ServiceId == s.Id)" @onclick="() => ChooseService(s.Id)">
+                        <span class="option-icon">@s.Icon</span>
+                        <strong>@s.Name</strong>
+                        <small>@s.DurationMinutes min · @Formats.Currency(s.Price)</small>
+                    </button>
+                }
+            </div>
+            <ValidationMessage For="() => model.ServiceId" />
+        </fieldset>
+
+        @if (service is not null)
+        {
+            <fieldset>
+                <legend><span class="step">2</span> With whom, and how?</legend>
+                <div class="options">
+                    @foreach (var p in Schedule.ProfessionalsFor(service.Id))
+                    {
+                        <button type="button" class="option option-row @Active(model.ProfessionalId == p.Id)"
+                                aria-pressed="@(model.ProfessionalId == p.Id)" @onclick="() => ChooseProfessional(p.Id)">
+                            <span class="mini-avatar">@p.Initials</span>
+                            <span><strong>@p.Name</strong><small>@p.Approach</small></span>
+                        </button>
+                    }
+                </div>
+                <ValidationMessage For="() => model.ProfessionalId" />
+
+                <div class="modes" role="radiogroup" aria-label="Session format">
+                    <button type="button" role="radio" class="chip @Active(model.Mode == AppointmentMode.InPerson)"
+                            aria-checked="@(model.Mode == AppointmentMode.InPerson)"
+                            @onclick="() => model.Mode = AppointmentMode.InPerson">🏠 In person</button>
+                    <button type="button" role="radio" class="chip @Active(model.Mode == AppointmentMode.Online)"
+                            aria-checked="@(model.Mode == AppointmentMode.Online)" disabled="@(!service.AllowsOnline)"
+                            @onclick="() => model.Mode = AppointmentMode.Online">💻 Online</button>
+                    @if (!service.AllowsOnline)
+                    {
+                        <small class="hint">@service.Name is only available in person.</small>
+                    }
+                </div>
+            </fieldset>
+        }
+
+        @if (service is not null && model.ProfessionalId is not null)
+        {
+            <fieldset>
+                <legend><span class="step">3</span> When?</legend>
+                @if (loading)
+                {
+                    <p class="hint" role="status">Loading available times… The first visit can take about a minute.</p>
+                }
+                else if (scheduleError is not null)
+                {
+                    <p class="hint" role="alert">@scheduleError</p>
+                    <button type="button" class="btn btn-secondary" @onclick="LoadSchedule">Try again</button>
+                }
+                else if (days.Count == 0)
+                {
+                    <p class="hint">No free times in the coming weeks. Try another psychologist.</p>
+                }
+                else
+                {
+                    <div class="days" aria-label="Available days">
+                        @foreach (var d in days)
+                        {
+                            <button type="button" class="day @Active(model.Date == d)" aria-pressed="@(model.Date == d)"
+                                    @onclick="() => ChooseDate(d)">
+                                <small>@Formats.ShortWeekday(d)</small>
+                                <strong>@Formats.MonthDay(d)</strong>
+                            </button>
+                        }
+                    </div>
+                    <ValidationMessage For="() => model.Date" />
+                }
+
+                @if (model.Date is not null)
+                {
+                    <div class="slots" aria-label="Available times">
+                        @foreach (var t in slots)
+                        {
+                            <button type="button" class="chip @Active(model.Time == t)" aria-pressed="@(model.Time == t)"
+                                    @onclick="() => ChooseTime(t)">@Formats.Time(t)</button>
+                        }
+                    </div>
+                    <ValidationMessage For="() => model.Time" />
+                }
+            </fieldset>
+        }
+
+        @if (model.Time is not null)
+        {
+            <fieldset>
+                <legend><span class="step">4</span> Your details</legend>
+                @if (!OnlineSchedule.IsSimulated)
+                {
+                    <p class="hint">Demo project: please use made-up details, as they are saved in the API.</p>
+                }
+                <div class="fields">
+                    <label>
+                        Full name
+                        <InputText @bind-Value="model.Name" autocomplete="name" />
+                        <ValidationMessage For="() => model.Name" />
+                    </label>
+                    <label>
+                        Email
+                        <InputText type="email" @bind-Value="model.Email" autocomplete="email" />
+                        <ValidationMessage For="() => model.Email" />
+                    </label>
+                    <label>
+                        Phone / WhatsApp
+                        <InputText type="tel" @bind-Value="model.Phone" autocomplete="tel" placeholder="(43) 99999-9999" />
+                        <ValidationMessage For="() => model.Phone" />
+                    </label>
+                    <label class="wide">
+                        Anything you'd like to share before the session? <small>(optional)</small>
+                        <InputTextArea @bind-Value="model.Message" rows="3" maxlength="500" />
+                        <ValidationMessage For="() => model.Message" />
+                    </label>
+                    <label class="wide consent">
+                        <InputCheckbox @bind-Value="model.PrivacyConsent" />
+                        <span>I agree that the clinic may use my data only for this booking, under the privacy consent rules of the LGPD (Brazil's data protection law).</span>
+                    </label>
+                    <ValidationMessage For="() => model.PrivacyConsent" />
+                </div>
+
+                <div class="booking-summary">
+                    <p>
+                        <strong>@service!.Name</strong> · @Schedule.FindProfessional(model.ProfessionalId)?.Name<br />
+                        @Formats.LongDateTime(model.Date!.Value.ToDateTime(model.Time.Value))
+                        · @ModeLabel(model.Mode)
+                        · @Formats.Currency(service.Price)
+                    </p>
+                    <button type="submit" class="btn" disabled="@sending">@(sending ? "Sending…" : "Confirm booking")</button>
+                </div>
+            </fieldset>
+        }
+
+        @if (errors.Count > 0)
+        {
+            <ul class="errors" role="alert">
+                @foreach (var e in errors)
+                {
+                    <li>@e</li>
+                }
+            </ul>
+        }
+    </EditForm>
+}
+
+@code {
+    private BookingRequest model = new();
+    private EditContext editContext = null!;
+    private Service? service;
+    private IReadOnlyList<DaySlots> serviceSchedule = [];
+    private IReadOnlyList<DateOnly> days = [];
+    private IReadOnlyList<TimeOnly> slots = [];
+    private IReadOnlyList<string> errors = [];
+    private Appointment? confirmed;
+    private string? scheduleError;
+    private bool loading;
+    private bool sending;
+    private int request; // identifies the latest request: stale responses are discarded
+
+    protected override void OnInitialized() => editContext = new EditContext(model);
+
+    private static string? Active(bool active) => active ? "active" : null;
+
+    private static string ModeLabel(AppointmentMode mode) => mode == AppointmentMode.Online ? "Online" : "In person";
+
+    /// <summary>Called by the service cards on the page to start with that service already chosen.</summary>
+    public async Task Select(string serviceId)
+    {
+        if (confirmed is not null)
+            StartOver();
+        var load = ChooseService(serviceId);
+        StateHasChanged();
+        await load;
+        StateHasChanged();
+    }
+
+    private Task ChooseService(string id)
+    {
+        service = Schedule.FindService(id);
+        model.ServiceId = id;
+        if (service is { AllowsOnline: false })
+            model.Mode = AppointmentMode.InPerson;
+
+        var professionals = Schedule.ProfessionalsFor(id);
+        if (!professionals.Any(p => p.Id == model.ProfessionalId))
+            model.ProfessionalId = professionals.Count == 1 ? professionals[0].Id : null;
+
+        Changed(nameof(model.ServiceId));
+        errors = [];
+        return LoadSchedule();
+    }
+
+    private async Task LoadSchedule()
+    {
+        var current = ++request;
+        loading = true;
+        scheduleError = null;
+        serviceSchedule = [];
+        days = [];
+        slots = [];
+        try
+        {
+            var free = await OnlineSchedule.GetAvailabilityAsync(model.ServiceId!);
+            if (current != request)
+                return;
+            serviceSchedule = free;
+        }
+        catch (ScheduleUnavailableException e)
+        {
+            if (current != request)
+                return;
+            scheduleError = e.Message;
+        }
+        loading = false;
+        UpdateDays();
+    }
+
+    private IReadOnlyList<TimeOnly> SlotsOn(DateOnly date) =>
+        serviceSchedule.FirstOrDefault(d => d.ProfessionalId == model.ProfessionalId && d.Date == date)?.Slots ?? [];
+
+    private void ChooseProfessional(string id)
+    {
+        model.ProfessionalId = id;
+        Changed(nameof(model.ProfessionalId));
+        errors = [];
+        if (!loading)
+            UpdateDays();
+    }
+
+    private void ChooseDate(DateOnly date)
+    {
+        model.Date = date;
+        model.Time = null;
+        slots = SlotsOn(date);
+        Changed(nameof(model.Date));
+    }
+
+    private void ChooseTime(TimeOnly time)
+    {
+        model.Time = time;
+        Changed(nameof(model.Time));
+    }
+
+    private void UpdateDays()
+    {
+        days = [.. serviceSchedule.Where(d => d.ProfessionalId == model.ProfessionalId).Select(d => d.Date)];
+        // keep the chosen date only if it's still available
+        if (model.Date is { } date && days.Contains(date))
+        {
+            slots = SlotsOn(date);
+            if (model.Time is { } t && !slots.Contains(t))
+                model.Time = null;
+        }
+        else
+        {
+            model.Date = null;
+            model.Time = null;
+            slots = [];
+        }
+    }
+
+    private void Changed(string field) => editContext.NotifyFieldChanged(editContext.Field(field));
+
+    private async Task Confirm()
+    {
+        if (sending)
+            return; // double click
+        sending = true;
+        errors = [];
+        BookingResult result;
+        try
+        {
+            result = await OnlineSchedule.BookAsync(model);
+        }
+        finally
+        {
+            sending = false;
+        }
+
+        if (result.Success)
+        {
+            confirmed = result.Appointment;
+            errors = [];
+            StateHasChanged();
+            await JS.InvokeVoidAsync("scrollToSection", "book"); // the form shrinks when it turns into the confirmation
+        }
+        else
+        {
+            errors = result.Errors;
+            await LoadSchedule(); // the slot may have been taken: reload the schedule
+        }
+    }
+
+    private void StartOver()
+    {
+        model = new BookingRequest();
+        editContext = new EditContext(model);
+        service = null;
+        serviceSchedule = [];
+        days = [];
+        slots = [];
+        errors = [];
+        scheduleError = null;
+        loading = false;
+        request++;
+        confirmed = null;
+    }
+}

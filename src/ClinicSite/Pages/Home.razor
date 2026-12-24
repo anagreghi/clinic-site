@@ -1,0 +1,211 @@
+@page "/"
+@inject ScheduleService Schedule
+@inject IOnlineSchedule OnlineSchedule
+@inject IJSRuntime JS
+
+<PageTitle>@ClinicData.Name · @ClinicData.Tagline</PageTitle>
+
+<div class="demo-banner">
+    Fictional portfolio project · built in C# with Blazor WebAssembly (.NET 10)
+</div>
+
+<header class="site-header">
+    <nav class="container nav" aria-label="Main">
+        <a href="#top" class="brand"><span>🌿</span> @ClinicData.Name</a>
+        <button type="button" class="menu-btn" aria-label="Open menu" aria-expanded="@menuOpen"
+                @onclick="() => menuOpen = !menuOpen">☰</button>
+        <ul class="links @(menuOpen ? "open" : null)" @onclick="() => menuOpen = false">
+            <li><a href="#services">Services</a></li>
+            <li><a href="#team">Team</a></li>
+            <li><a href="#how-it-works">How it works</a></li>
+            <li><a href="#faq">FAQ</a></li>
+            <li><a href="#book" class="btn btn-sm">Book now</a></li>
+        </ul>
+    </nav>
+</header>
+
+<main>
+    <section id="top" class="hero">
+        <div class="container hero-grid">
+            <div>
+                <p class="badge">@ClinicData.Tagline · in person and online</p>
+                <h1>A safe place to take care of yourself</h1>
+                <p class="lead">
+                    Therapy for adults, couples and children, with non-judgemental listening and
+                    psychologists licensed by Brazil's Regional Council of Psychology (CRP).
+                </p>
+                <div class="actions">
+                    <a href="#book" class="btn">Book your first session</a>
+                    <a href="#services" class="btn btn-secondary">Explore our services</a>
+                </div>
+                <ul class="highlights">
+                    <li><strong>@Schedule.Professionals.Count</strong> psychologists</li>
+                    <li><strong>@Schedule.Services.Count</strong> types of therapy</li>
+                    <li><strong>100%</strong> confidential</li>
+                </ul>
+            </div>
+            <div class="hero-art" aria-hidden="true">
+                <div class="bubble b1"></div>
+                <div class="bubble b2"></div>
+                <div class="hero-card">
+                    <span>🌿</span>
+                    <p>"Caring for your mind is caring for your health."</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="services" class="section">
+        <div class="container">
+            <h2 class="section-title">Services</h2>
+            <p class="section-subtitle">Choose the kind of support that makes sense for you right now.</p>
+            <div class="grid">
+                @foreach (var s in Schedule.Services)
+                {
+                    var next = nextSlots.GetValueOrDefault(s.Id);
+                    <article class="card">
+                        <span class="card-icon">@s.Icon</span>
+                        <h3>@s.Name</h3>
+                        <p>@s.Description</p>
+                        <ul class="meta">
+                            <li>⏱ @s.DurationMinutes min</li>
+                            <li>@(s.AllowsOnline ? "🏠 In person or 💻 online" : "🏠 In person only")</li>
+                            <li>💳 @Formats.Currency(s.Price)</li>
+                        </ul>
+                        @if (next is not null)
+                        {
+                            <p class="next-slot">Next available: <strong>@Formats.LongDateTime(next.Value)</strong></p>
+                        }
+                        <button type="button" class="btn btn-secondary" @onclick="() => BookService(s.Id)">Book</button>
+                    </article>
+                }
+            </div>
+        </div>
+    </section>
+
+    <section id="team" class="section section-alt">
+        <div class="container">
+            <h2 class="section-title">Our team</h2>
+            <p class="section-subtitle">Psychologists with different approaches, so you can find the right fit.</p>
+            <div class="grid grid-3">
+                @foreach (var p in Schedule.Professionals)
+                {
+                    <article class="card person">
+                        <span class="avatar">@p.Initials</span>
+                        <h3>@p.Name</h3>
+                        <p class="license">@p.License</p>
+                        <p class="approach">@p.Approach</p>
+                        <p>@p.Bio</p>
+                        <ul class="tags">
+                            @foreach (var id in p.ServiceIds)
+                            {
+                                <li>@Schedule.FindService(id)?.Name</li>
+                            }
+                        </ul>
+                    </article>
+                }
+            </div>
+        </div>
+    </section>
+
+    <section id="how-it-works" class="section">
+        <div class="container">
+            <h2 class="section-title">How it works</h2>
+            <ol class="steps">
+                <li><span>1</span><h3>Book</h3><p>Choose the service, psychologist and time right here on the website.</p></li>
+                <li><span>2</span><h3>First conversation</h3><p>In the first session you share what you're going through and ask any questions.</p></li>
+                <li><span>3</span><h3>Ongoing support</h3><p>Together you agree on how often to meet and what you want to work on.</p></li>
+            </ol>
+        </div>
+    </section>
+
+    <section id="book" class="section section-alt">
+        <div class="container narrow">
+            <h2 class="section-title">Book your session</h2>
+            <p class="section-subtitle">
+                Bookings need at least 12 hours' notice and are open up to @ScheduleService.DaysAhead days ahead.
+                Brazilian national holidays are already excluded.
+            </p>
+            <BookingForm @ref="bookingForm" />
+        </div>
+    </section>
+
+    <section id="faq" class="section">
+        <div class="container narrow">
+            <h2 class="section-title">Frequently asked questions</h2>
+            <div class="faq">
+                @foreach (var (question, answer) in ClinicData.Faq)
+                {
+                    <details>
+                        <summary>@question</summary>
+                        <p>@answer</p>
+                    </details>
+                }
+            </div>
+        </div>
+    </section>
+
+    <section class="emergency">
+        <div class="container">
+            <p>
+                <strong>Need help right now?</strong> In a crisis in Brazil, call <strong>188</strong> (CVV, free, 24 hours)
+                or go to the nearest emergency room. In an emergency, call <strong>192</strong> (SAMU).
+            </p>
+        </div>
+    </section>
+</main>
+
+<footer id="contact" class="site-footer">
+    <div class="container footer-grid">
+        <div>
+            <p class="brand"><span>🌿</span> @ClinicData.Name</p>
+            <p>@ClinicData.Tagline</p>
+        </div>
+        <div>
+            <h3>Contact</h3>
+            <p>📍 @ClinicData.Address</p>
+            <p>📞 @ClinicData.Phone · 💬 @ClinicData.WhatsApp</p>
+            <p>✉️ @ClinicData.Email</p>
+        </div>
+        <div>
+            <h3>Opening hours</h3>
+            <p>@ClinicData.OpeningHours</p>
+            @if (!OnlineSchedule.IsSimulated)
+            {
+                <p><a href="dashboard" class="staff-link">Staff area</a></p>
+            }
+        </div>
+    </div>
+    <p class="credits">
+        Fictional clinic, psychologists and contact details · portfolio project by Ana Paula Mourão Greghi
+    </p>
+</footer>
+
+@code {
+    private BookingForm bookingForm = null!;
+    private bool menuOpen;
+    private readonly Dictionary<string, DateTime?> nextSlots = [];
+
+    protected override Task OnInitializedAsync() => Task.WhenAll(Schedule.Services.Select(s => LoadNextSlot(s.Id)));
+
+    private async Task LoadNextSlot(string serviceId)
+    {
+        try
+        {
+            var free = await OnlineSchedule.GetAvailabilityAsync(serviceId);
+            nextSlots[serviceId] = free.Count == 0 ? null : free.Min(d => d.Date.ToDateTime(d.Slots.Min()));
+            StateHasChanged();
+        }
+        catch (ScheduleUnavailableException)
+        {
+            // the "next available" line is just a card extra; the form shows the error and lets the user retry
+        }
+    }
+
+    private async Task BookService(string serviceId)
+    {
+        var loading = bookingForm.Select(serviceId);
+        await JS.InvokeVoidAsync("scrollToSection", "book");
+        await loading;
+    }
+}

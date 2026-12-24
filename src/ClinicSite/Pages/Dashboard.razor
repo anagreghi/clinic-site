@@ -1,0 +1,358 @@
+@page "/dashboard"
+@implements IDisposable
+@inject DashboardApi Api
+@inject ScheduleService Schedule
+
+<PageTitle>Dashboard · @ClinicData.Name</PageTitle>
+
+<div class="demo-banner">Fictional portfolio project · clinic staff area</div>
+
+<header class="site-header">
+    <div class="container nav">
+        <a href="" class="brand"><span>🌿</span> @ClinicData.Name</a>
+        @if (Api.IsSignedIn)
+        {
+            <button type="button" class="btn btn-secondary dashboard-signout" @onclick="SignOut">Sign out</button>
+        }
+    </div>
+</header>
+
+<main class="container dashboard">
+    <h1 class="section-title">@(SignedInProfessional is { } me ? $"{me.Name}'s schedule" : "Clinic dashboard")</h1>
+
+    @if (!Api.IsAvailable)
+    {
+        <p class="section-subtitle">The dashboard needs the booking API, which isn't connected to this site yet.</p>
+    }
+    else if (!Api.IsSignedIn)
+    {
+        <form class="dashboard-login" @onsubmit="SignIn">
+            <label>
+                Username
+                <input type="text" @bind="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="50" required />
+            </label>
+            <label>
+                Password
+                <input type="password" @bind="password" autocomplete="current-password" required />
+            </label>
+            <button type="submit" class="btn" disabled="@busy">@(busy ? "Signing in…" : "Sign in")</button>
+            @if (busy)
+            {
+                <p class="hint" role="status">The first visit can take about a minute.</p>
+            }
+            @if (error is not null)
+            {
+                <p class="validation-message" role="alert">@error</p>
+            }
+        </form>
+    }
+    else
+    {
+        <div class="dashboard-filters">
+            @if (Api.Access!.IsAdmin)
+            {
+                <label>
+                    Psychologist
+                    <select @bind="professionalId">
+                        <option value="">All</option>
+                        @foreach (var p in Schedule.Professionals)
+                        {
+                            <option value="@p.Id">@p.Name</option>
+                        }
+                    </select>
+                </label>
+            }
+            <label class="dashboard-check"><input type="checkbox" @bind="showCancelled" /> Show cancelled</label>
+            <p class="hint" role="status">@ConfirmedLabel(Visible.Count(s => s.Status == AppointmentStatus.Confirmed)) · updates automatically</p>
+        </div>
+
+        @if (error is not null)
+        {
+            <p class="validation-message" role="alert">@error</p>
+        }
+
+        <details class="dashboard-timeoff">
+            <summary>Time off@(VisibleTimeOff.Count > 0 ? $" ({VisibleTimeOff.Count})" : null)</summary>
+            <p class="hint">Whatever you mark here disappears from the patients' booking screen.</p>
+            <form class="dashboard-filters" @onsubmit="AddTimeOff">
+                @if (Api.Access!.IsAdmin)
+                {
+                    <label>
+                        Who will be away
+                        <select @bind="timeOffFor" required>
+                            <option value="">Choose</option>
+                            @foreach (var p in Schedule.Professionals)
+                            {
+                                <option value="@p.Id">@p.Name</option>
+                            }
+                        </select>
+                    </label>
+                }
+                <label>From <input type="date" @bind="from" required /></label>
+                <label>To <input type="date" @bind="to" min="@from?.ToString("yyyy-MM-dd")" /></label>
+                <label class="dashboard-check"><input type="checkbox" @bind="allDay" /> All day</label>
+                @if (!allDay)
+                {
+                    <label>Start time <input type="time" @bind="startTime" required /></label>
+                    <label>End time <input type="time" @bind="endTime" required /></label>
+                }
+                <button type="submit" class="btn" disabled="@busy">Block</button>
+            </form>
+            @if (!allDay)
+            {
+                <p class="hint">The times apply to every day in the period.</p>
+            }
+            @if (timeOffError is not null)
+            {
+                <p class="validation-message" role="alert">@timeOffError</p>
+            }
+            @if (timeOffNotice is not null)
+            {
+                <p class="dashboard-notice" role="status">@timeOffNotice</p>
+            }
+            <ul>
+                @foreach (var t in VisibleTimeOff)
+                {
+                    <li @key="t.Id">
+                        <span>@Formats.Period(t.From, t.To, t.StartTime, t.EndTime)@(Api.Access!.IsAdmin ? $" · {Schedule.FindProfessional(t.ProfessionalId)?.Name}" : null)</span>
+                        <button type="button" class="btn btn-secondary" disabled="@busy" @onclick="() => RemoveTimeOff(t.Id)">Reopen</button>
+                    </li>
+                }
+            </ul>
+        </details>
+
+        @if (sessions is null)
+        {
+            <p class="hint">Loading schedule…</p>
+        }
+        else if (Visible.Count == 0)
+        {
+            <p class="dashboard-empty">No sessions booked. When someone books on the website, it shows up here.</p>
+        }
+
+        @foreach (var day in Visible.GroupBy(s => DateOnly.FromDateTime(s.Start)))
+        {
+            <section class="dashboard-day">
+                <h2>@Formats.LongDate(day.Key)</h2>
+                @foreach (var s in day)
+                {
+                    <article class="session @(s.Status == AppointmentStatus.Cancelled ? "cancelled" : null)" @key="s.Protocol">
+                        <p class="session-time">@Formats.Time(TimeOnly.FromDateTime(s.Start))<small>until @Formats.Time(TimeOnly.FromDateTime(s.End))</small></p>
+                        <div class="session-details">
+                            <h3>@s.PatientName</h3>
+                            <p>@s.Service@(Api.Access!.IsAdmin ? $" with {s.Professional}" : null) · @(s.Mode == AppointmentMode.Online ? "Online" : "In person")</p>
+                            <p class="hint">@s.Phone · @s.Email · @s.Protocol</p>
+                            @if (s.Message is not null)
+                            {
+                                <p class="session-message">@s.Message</p>
+                            }
+                        </div>
+                        @if (s.Status == AppointmentStatus.Cancelled)
+                        {
+                            <strong>Cancelled</strong>
+                        }
+                        else if (confirming == s.Protocol)
+                        {
+                            <div class="session-actions">
+                                <button type="button" class="btn btn-danger" disabled="@busy" @onclick="() => Cancel(s.Protocol)">Cancel session</button>
+                                <button type="button" class="btn btn-secondary" @onclick="() => confirming = null">Back</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-secondary" @onclick="() => confirming = s.Protocol">Cancel</button>
+                        }
+                    </article>
+                }
+            </section>
+        }
+    }
+</main>
+
+@code {
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(15);
+
+    private readonly CancellationTokenSource stop = new();
+    private IReadOnlyList<DashboardSession>? sessions;
+    private string username = "";
+    private string password = "";
+    private string professionalId = "";
+    private bool showCancelled;
+    private bool busy;
+    private string? error;
+    private string? confirming;
+
+    private IReadOnlyList<TimeOff> timeOff = [];
+    private string timeOffFor = "";
+    private DateOnly? from;
+    private DateOnly? to;
+    private bool allDay = true;
+    private TimeOnly? startTime;
+    private TimeOnly? endTime;
+    private string? timeOffError;
+    private string? timeOffNotice;
+
+    private List<TimeOff> VisibleTimeOff =>
+        [.. timeOff.Where(t => professionalId == "" || t.ProfessionalId == professionalId)];
+
+    private Professional? SignedInProfessional => Schedule.Professionals.FirstOrDefault(p => p.Id == Api.Access?.ProfessionalId);
+
+    private List<DashboardSession> Visible =>
+        [.. (sessions ?? []).Where(s => professionalId == "" || s.ProfessionalId == professionalId)
+                            .Where(s => showCancelled || s.Status == AppointmentStatus.Confirmed)];
+
+    private static string ConfirmedLabel(int count) => count == 1 ? "1 confirmed session" : $"{count} confirmed sessions";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Api.IsSignedIn)
+            await Load();
+        _ = RefreshForever();
+    }
+
+    private async Task SignIn()
+    {
+        if (busy)
+            return;
+        busy = true;
+        error = await Api.SignInAsync(username, password);
+        busy = false;
+        if (error is null)
+        {
+            password = "";
+            await Load();
+        }
+    }
+
+    private void SignOut()
+    {
+        Api.SignOut();
+        sessions = null;
+        professionalId = "";
+        timeOff = [];
+        timeOffFor = "";
+        ClearForm();
+        timeOffError = timeOffNotice = null;
+        error = null;
+        confirming = null;
+    }
+
+    private async Task Load() => await Try(async () =>
+    {
+        var access = Api.Access;
+        var list = await Api.ListAsync();
+        var periods = await Api.ListTimeOffAsync();
+        if (Api.Access == access) // the user may have signed out, or someone else signed in, while loading
+        {
+            sessions = list;
+            timeOff = periods;
+        }
+    });
+
+    private async Task AddTimeOff()
+    {
+        if (busy || from is null)
+            return;
+        busy = true;
+        timeOffError = timeOffNotice = null;
+        var saved = false;
+        await Try(async () =>
+        {
+            try
+            {
+                var created = await Api.AddTimeOffAsync(new NewTimeOff(
+                    Api.Access!.ProfessionalId ?? timeOffFor, from.Value, to ?? from.Value,
+                    allDay ? null : startTime, allDay ? null : endTime));
+                saved = true;
+                ClearForm();
+                timeOffNotice = created.BookedSessions switch
+                {
+                    0 => "Time off saved.",
+                    1 => "Time off saved. There was already 1 session booked in it: it stays in place until you cancel it.",
+                    var n => $"Time off saved. There were already {n} sessions booked in it: they stay in place until you cancel them.",
+                };
+            }
+            catch (DataRejectedException e)
+            {
+                timeOffError = e.Message;
+            }
+        });
+        busy = false;
+        if (saved)
+            await Load();
+    }
+
+    private async Task RemoveTimeOff(int id)
+    {
+        busy = true;
+        timeOffNotice = null;
+        await Try(() => Api.RemoveTimeOffAsync(id));
+        busy = false;
+        if (error is null)
+            await Load();
+    }
+
+    private void ClearForm()
+    {
+        from = to = null;
+        startTime = endTime = null;
+        allDay = true;
+    }
+
+    private async Task Cancel(string protocol)
+    {
+        busy = true;
+        await Try(async () =>
+        {
+            await Api.CancelAsync(protocol);
+            confirming = null;
+        });
+        busy = false;
+        if (error is null)
+            await Load();
+    }
+
+    private async Task Try(Func<Task> action)
+    {
+        try
+        {
+            await action();
+            error = null;
+        }
+        catch (AccessDeniedException e)
+        {
+            SignOut();
+            error = e.Message;
+        }
+        catch (ScheduleUnavailableException e)
+        {
+            error = e.Message;
+        }
+    }
+
+    // a booking made on the website shows up here without reloading the page
+    private async Task RefreshForever()
+    {
+        using var timer = new PeriodicTimer(RefreshInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stop.Token))
+            {
+                if (!Api.IsSignedIn || busy)
+                    continue;
+                await Load();
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // left the page
+        }
+    }
+
+    public void Dispose()
+    {
+        stop.Cancel();
+        stop.Dispose();
+    }
+}
