@@ -54,7 +54,7 @@ public class DashboardSecurityTests
         Json(HttpStatusCode.OK, """{"token":"tok","expiresAtUtc":"2026-12-24T20:00:00Z","professionalId":"marina"}""");
 
     private static HttpResponseMessage Options(string id) =>
-        Json(HttpStatusCode.OK, JsonSerializer.Serialize(new { id, options = """{"challenge":"abc","rpId":"anagreghi.github.io"}""" }));
+        Json(HttpStatusCode.OK, JsonSerializer.Serialize(new { id, options = """{"challenge":"abc","rpId":"greghiapm.github.io"}""" }));
 
     private static (DashboardApi Api, FakeServer Server, FakeWebAuthn Browser) Create(Func<HttpRequestMessage, string, HttpResponseMessage> respond)
     {
@@ -79,7 +79,7 @@ public class DashboardSecurityTests
         Assert.Null(await api.SignInWithPasskeyAsync());
 
         Assert.Equal(["/api/dashboard/passkeys/login/options", "/api/dashboard/passkeys/login"], server.Requests.Select(r => r.Path));
-        Assert.Equal("""{"challenge":"abc","rpId":"anagreghi.github.io"}""", Assert.Single(browser.Used));
+        Assert.Equal("""{"challenge":"abc","rpId":"greghiapm.github.io"}""", Assert.Single(browser.Used));
         using var sent = JsonDocument.Parse(server.Requests[1].Body!);
         Assert.Equal("challenge-1", sent.RootElement.GetProperty("id").GetString());
         Assert.Equal("""{"signed":"by-authenticator"}""", sent.RootElement.GetProperty("response").GetString());

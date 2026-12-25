@@ -1,6 +1,6 @@
 # Acolher · Psychology Clinic
 
-**Live demo:** https://anagreghi.github.io/clinic-site/ · Booking API: [clinic-api](https://github.com/anagreghi/clinic-api)
+**Live demo:** https://greghiapm.github.io/clinic-site/ · Booking API: [clinic-api](https://github.com/greghiapm/clinic-api)
 
 One-page website for a **fictional** psychology clinic in Brazil, built with **C# and Blazor WebAssembly (.NET 10)**.
 The C# code runs directly in the browser, so the site is published as static files on GitHub Pages, with no server.
@@ -21,7 +21,7 @@ The C# code runs directly in the browser, so the site is published as static fil
 
 ## API integration
 
-The site reads available times from, and saves bookings to, [clinic-api](https://github.com/anagreghi/clinic-api)
+The site reads available times from, and saves bookings to, [clinic-api](https://github.com/greghiapm/clinic-api)
 when `Api:Url` is set in `src/ClinicSite/wwwroot/appsettings.json`:
 
 ```json
@@ -102,7 +102,7 @@ In the repository, under **Settings → Pages**, choose **Source: GitHub Actions
 
 The site is static (GitHub Pages) and talks to clinic-api on another domain. Item by item, how it follows the
 security standard used across these projects (based on OWASP Top 10:2025, OWASP ASVS 5.0 level 2,
-NIST SP 800-63B-4 and the LGPD); the server-side half is in [clinic-api](https://github.com/anagreghi/clinic-api#security).
+NIST SP 800-63B-4 and the LGPD); the server-side half is in [clinic-api](https://github.com/greghiapm/clinic-api#security).
 
 1. **Sign-in.** "Sign in with a passkey" is the main button (WebAuthn through `wwwroot/js/passkeys.js`, a module
    file, not an inline script); the password is the alternative, with the hint "15 characters or more" and no
@@ -139,14 +139,14 @@ NIST SP 800-63B-4 and the LGPD); the server-side half is in [clinic-api](https:/
 | --- | --- |
 | `src/ClinicSite/wwwroot/appsettings.json` | `Api:Url`, the API's address (public, not a secret) |
 | `src/ClinicSite/wwwroot/index.html` | the same origin in the CSP's `connect-src` |
-| Render → Environment for `acolher-api-en` | `Passkeys__RpId` = `anagreghi.github.io` and `Passkeys__Origins__0` = `https://anagreghi.github.io` (already in clinic-api's `render.yaml`), and `Cors__Origins__0` = `https://anagreghi.github.io` |
+| Render → Environment for `acolher-api-en` | `Passkeys__RpId` = `greghiapm.github.io` and `Passkeys__Origins__0` = `https://greghiapm.github.io` (already in clinic-api's `render.yaml`), and `Cors__Origins__0` = `https://greghiapm.github.io` |
 
 ### Limits
 
 - **Headers GitHub Pages can't send:** `frame-ancestors` and `X-Frame-Options` don't work from a meta tag, so
   `js/site.js` hides the page when another site frames it (a weaker protection than the header). The other
   response headers (`X-Content-Type-Options`, `Permissions-Policy`...) are GitHub's.
-- **Shared origin:** every GitHub Pages project of the account lives on `https://anagreghi.github.io`, so they share
+- **Shared origin:** every GitHub Pages project of the account lives on `https://greghiapm.github.io`, so they share
   the CSP's `'self'`, the passkeys' RP ID and the browser's same-origin protections. A real clinic would use its own
   domain.
 - **Free plan:** the API's database is erased when the service restarts or sleeps, and the passkeys go with it; sign

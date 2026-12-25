@@ -6,7 +6,7 @@ using ClinicSite.Models;
 
 namespace ClinicSite.Services;
 
-/// <summary>Real schedule: reads from and writes to clinic-api (https://github.com/anagreghi/clinic-api).</summary>
+/// <summary>Real schedule: reads from and writes to clinic-api (https://github.com/greghiapm/clinic-api).</summary>
 public sealed class ScheduleApi(HttpClient http, ScheduleService catalog) : IOnlineSchedule
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
