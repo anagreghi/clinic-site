@@ -25,7 +25,7 @@ The site reads available times from, and saves bookings to, [clinic-api](https:/
 when `Api:Url` is set in `src/ClinicSite/wwwroot/appsettings.json`:
 
 ```json
-{ "Api": { "Url": "https://acolher-api-en.onrender.com" } }
+{ "Api": { "Url": "https://acolher-api-en-7ucm.onrender.com" } }
 ```
 
 > The URL above is the intended Render service name from clinic-api's `render.yaml`. **It must match the URL of the
@@ -122,7 +122,7 @@ NIST SP 800-63B-4 and the LGPD); the server-side half is in [clinic-api](https:/
    the whole history; Dependabot for NuGet and GitHub Actions.
 7. **Configuration.** Content-Security-Policy in a `<meta http-equiv>` tag (GitHub Pages can't send headers):
    `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:;
-   connect-src 'self' https://acolher-api-en.onrender.com; object-src 'none'; base-uri 'self'; form-action 'self'`.
+   connect-src 'self' https://acolher-api-en-7ucm.onrender.com; object-src 'none'; base-uri 'self'; form-action 'self'`.
    `'wasm-unsafe-eval'` is what browsers need to compile .NET's WebAssembly; it doesn't allow JavaScript `eval`.
    Styles don't need `'unsafe-inline'`: the site has no inline styles, and Blazor only changes styles through the
    DOM (which the CSP allows). There are no inline scripts: the old scroll helper moved to `js/site.js`, and the
